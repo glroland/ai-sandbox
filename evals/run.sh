@@ -30,6 +30,19 @@ if ! "$PYTHON" -c "import lm_eval" >/dev/null 2>&1; then
   exit 1
 fi
 
+# NLTK (used by IFEval) refuses to read a data directory that is group-writable or owned by another account. The image's
+# copy is owned by the build user, but a workbench runs as a random uid, so it is rejected. Use a private copy owned by
+# the current user instead (made once per uid; the baked-in data is copied, nothing is downloaded).
+if [[ -n "${NLTK_DATA:-}" && -d "$NLTK_DATA" && ! -O "$NLTK_DATA" ]]; then
+  private_nltk="${TMPDIR:-/tmp}/nltk_data-$(id -u)"
+  if [[ ! -d "$private_nltk" ]]; then
+    mkdir -m 700 "$private_nltk"
+    cp -R "$NLTK_DATA"/. "$private_nltk"/
+    chmod -R go-w "$private_nltk"
+  fi
+  export NLTK_DATA="$private_nltk"
+fi
+
 # First argument is the command/benchmark(s); default is "all". Options (--...) pass straight through.
 if [[ $# -eq 0 || "$1" == -* ]]; then
   set -- all "$@"
