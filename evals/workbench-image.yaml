@@ -1,0 +1,37 @@
+# Project-scoped OpenShift AI workbench image (the "template") for the model-factory evals image.
+# It appears in the dashboard's workbench image list for this project only; create the workbench from it in the UI.
+#
+#   oc apply -f workbench-image.yaml
+#
+# Namespace: luminary. To publish a new build, add another tag under spec.tags (or change the existing one).
+---
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: model-factory-workbench
+  namespace: luminary
+  labels:
+    app.kubernetes.io/created-by: byon
+    opendatahub.io/dashboard: "true"
+    opendatahub.io/notebook-image: "true"
+  annotations:
+    opendatahub.io/notebook-image-name: Model Factory Workbench
+    opendatahub.io/notebook-image-desc: JupyterLab with lm-evaluation-harness, promptfoo and the eval datasets preinstalled.
+    opendatahub.io/notebook-image-url: registry.home.glroland.com/ai/model-factory-workbench:20261128
+    opendatahub.io/recommended-accelerators: '[]'
+spec:
+  lookupPolicy:
+    local: true
+  tags:
+    - name: "20261128"
+      annotations:
+        opendatahub.io/notebook-python-dependencies: '[{"name":"lm-evaluation-harness","version":""}]'
+        opendatahub.io/notebook-software: '[{"name":"Python","version":"3.12"},{"name":"Node.js","version":"22"},{"name":"promptfoo","version":"0.123.1"}]'
+        openshift.io/imported-from: registry.home.glroland.com/ai/model-factory-workbench:20261128
+      from:
+        kind: DockerImage
+        name: registry.home.glroland.com/ai/model-factory-workbench:20261128
+      importPolicy:
+        importMode: Legacy
+      referencePolicy:
+        type: Source

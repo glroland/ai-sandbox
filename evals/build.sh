@@ -2,14 +2,14 @@
 # Build the extended OpenShift AI workbench image from ./Containerfile.
 #
 # Usage:
-#   ./build.sh                          # build my-workbench:latest
+#   ./build.sh                          # build model-factory-workbench:$(date +%Y%m%d)-latest
 #   IMAGE=quay.io/me/wb TAG=1.0 ./build.sh
 #   PUSH=1 IMAGE=quay.io/me/wb ./build.sh
 #   BASE_IMAGE=registry.redhat.io/... ./build.sh
 #
 # Env vars:
-#   IMAGE       image name            (default: my-workbench)
-#   TAG         image tag             (default: latest)
+#   IMAGE       image name            (default: model-factory-workbench)
+#   TAG         image tag             (default: <yyyymmdd>-latest, today's date)
 #   BASE_IMAGE  override base image   (default: Containerfile's ARG)
 #   ENGINE      podman|docker         (default: auto-detect, podman preferred)
 #   PUSH        1 to push after build (default: 0)
@@ -18,8 +18,8 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-IMAGE="${IMAGE:-my-workbench}"
-TAG="${TAG:-latest}"
+IMAGE="${IMAGE:-model-factory-workbench}"
+TAG="${TAG:-$(date +%Y%m%d)-latest}"
 PUSH="${PUSH:-0}"
 CONTAINERFILE="${CONTAINERFILE:-Containerfile}"
 

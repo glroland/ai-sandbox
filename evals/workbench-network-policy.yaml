@@ -1,0 +1,24 @@
+# Blocks all egress from workbench pods to anything outside the cluster's pod network.
+#
+#   oc apply -f workbench-network-policy.yaml        (applies to your current project)
+#
+# Selector: every workbench pod in the project. Pods carry no label identifying their image, so "only workbenches built
+# from model-factory-workbench" can't be expressed; opendatahub.io/workbenches=true is the narrowest common label.
+#
+# Egress is allowed only to pods in any namespace (namespaceSelector: {}), which covers the pod network and, because
+# Services are translated to pod IPs before policy is evaluated, in-cluster Services and DNS. Everything else is dropped:
+# the internet, node/host IPs, and any external IP range. Ingress is not restricted (policyTypes lists Egress only).
+# NetworkPolicies are additive: another policy that selects these pods and allows wider egress would reopen access.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: workbench-egress-cluster-only
+spec:
+  podSelector:
+    matchLabels:
+      opendatahub.io/workbenches: "true"
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
