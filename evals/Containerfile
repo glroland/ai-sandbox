@@ -42,7 +42,7 @@ ENV PROMPTFOO_DISABLE_TELEMETRY=1 \
 #   https://console.redhat.com/api/pypi/public-rhai/rhoai/3.4/cpu-ubi9/simple/
 # We don't override it, so every `pip install` here uses that index (no --index-url, no public PyPI).
 # requirements.txt is the same file `make install` uses, so the image and the repo can't drift apart.
-COPY cli/requirements.txt /tmp/eval-requirements.txt
+COPY --chown=1001:0 cli/requirements.txt /tmp/eval-requirements.txt
 RUN pip install --no-cache-dir \
         "huggingface_hub[cli]" \
         -r /tmp/eval-requirements.txt \
@@ -56,8 +56,8 @@ ENV HF_HOME=/opt/app-root/share/huggingface \
     HF_DATASETS_CACHE=/opt/app-root/share/huggingface/datasets \
     NLTK_DATA=/opt/app-root/share/nltk_data
 
-COPY cli/lm_eval_tasks /tmp/lm_eval_tasks
-COPY image/prefetch_datasets.py /tmp/prefetch_datasets.py
+COPY --chown=1001:0 cli/lm_eval_tasks /tmp/lm_eval_tasks
+COPY --chown=1001:0 image/prefetch_datasets.py /tmp/prefetch_datasets.py
 # Optional: HF_TOKEN=... (as a build secret/arg) raises Hugging Face rate limits; none is required.
 RUN mkdir -p "$HF_HOME" "$NLTK_DATA" \
     && python /tmp/prefetch_datasets.py /tmp/lm_eval_tasks \
