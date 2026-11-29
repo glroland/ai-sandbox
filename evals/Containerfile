@@ -9,9 +9,9 @@
 #   - every Hugging Face benchmark dataset the evals use, pre-downloaded, plus NLTK data for IFEval
 # The model under test is a remote OpenAI-compatible endpoint, so no model weights are downloaded.
 #
-# Base image: RHOAI 3.4 minimal Jupyter workbench (Python 3.12, UBI9). Confirm the reference for your cluster with
+# Base image: RHOAI 3.5 minimal Jupyter workbench (Python 3.12, UBI9). Confirm the reference for your cluster with
 #   oc get imagestream -n redhat-ods-applications | grep minimal      (in a workbench: echo $JUPYTER_IMAGE)
-ARG BASE_IMAGE=registry.redhat.io/rhoai/odh-workbench-jupyter-minimal-cpu-py312-rhel9:3.4
+ARG BASE_IMAGE=registry.redhat.io/rhoai/odh-workbench-jupyter-minimal-cpu-py312-rhel9:v3.5.4-1795069771
 FROM ${BASE_IMAGE}
 
 # ---- Node.js (Red Hat AppStream) --------------------------------------------
@@ -39,7 +39,7 @@ ENV PROMPTFOO_DISABLE_TELEMETRY=1 \
 
 # ---- Python packages -------------------------------------------------------
 # The base image ships /opt/app-root/pip.conf (via PIP_CONFIG_FILE), which points pip at the Red Hat AI PyPI index
-#   https://console.redhat.com/api/pypi/public-rhai/rhoai/3.4/cpu-ubi9/simple/
+#   https://console.redhat.com/api/pypi/public-rhai/rhoai/<release>/cpu-ubi9/simple/  (check: pip config list)
 # We don't override it, so every `pip install` here uses that index (no --index-url, no public PyPI).
 # requirements.txt is the same file `make install` uses, so the image and the repo can't drift apart.
 COPY --chown=1001:0 cli/requirements.txt /tmp/eval-requirements.txt
