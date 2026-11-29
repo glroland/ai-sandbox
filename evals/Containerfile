@@ -70,6 +70,19 @@ RUN mkdir -p "$HF_HOME" "$NLTK_DATA" \
 # `hf download` and other Hub calls are not affected. Unset it in a workbench to fetch a new dataset.
 ENV HF_DATASETS_OFFLINE=1
 
+# ---- Eval runner -----------------------------------------------------------
+# run.sh and the CLI it calls (cli/eval_cli.py + the custom lm-eval tasks), so `./run.sh` works in a fresh workbench.
+# Baked into /opt/app-root/share/evals, NOT /opt/app-root/src: that is where OpenShift AI mounts the user's persistent
+# volume, which would hide anything placed there. Run it with: /opt/app-root/share/evals/run.sh
+# Reports default to ../reports (here), which is writable but lives in the container; set RESULTS_DIR in .env (or pass
+# --results-dir) to a folder under /opt/app-root/src to keep them.
+RUN mkdir -p /opt/app-root/share/evals/cli /opt/app-root/share/evals/reports
+COPY --chown=1001:0 run.sh /opt/app-root/share/evals/run.sh
+COPY --chown=1001:0 cli/eval_cli.py /opt/app-root/share/evals/cli/eval_cli.py
+COPY --chown=1001:0 cli/lm_eval_tasks /opt/app-root/share/evals/cli/lm_eval_tasks
+RUN chmod 755 /opt/app-root/share/evals/run.sh \
+    && chmod -R g+rwX /opt/app-root/share/evals/reports
+
 # ---- Launch ----------------------------------------------------------------
 # Intentionally no ENTRYPOINT/CMD/WORKDIR/USER overrides: the base image already starts JupyterLab via
 # /opt/app-root/bin/start-notebook.sh, and OpenShift AI injects NOTEBOOK_ARGS (port, base_url) at runtime.
