@@ -1,0 +1,75 @@
+# Extended OpenShift AI JupyterLab workbench image, ready to run the evals in this folder.
+#
+# Build from this folder (the build context must be evals/):  ./build.sh
+#
+# Adds on top of the RHOAI minimal Jupyter workbench:
+#   - Node.js + npm (Red Hat AppStream module) and promptfoo, for the promptfoo notebook
+#   - huggingface_hub[cli]
+#   - every Python dependency of cli/ and notebooks/ (lm-evaluation-harness + extras, matplotlib), pre-installed
+#   - every Hugging Face benchmark dataset the evals use, pre-downloaded, plus NLTK data for IFEval
+# The model under test is a remote OpenAI-compatible endpoint, so no model weights are downloaded.
+#
+# Base image: RHOAI 3.4 minimal Jupyter workbench (Python 3.12, UBI9). Confirm the reference for your cluster with
+#   oc get imagestream -n redhat-ods-applications | grep minimal      (in a workbench: echo $JUPYTER_IMAGE)
+ARG BASE_IMAGE=registry.redhat.io/rhoai/odh-workbench-jupyter-minimal-cpu-py312-rhel9:3.4
+FROM ${BASE_IMAGE}
+
+# ---- Node.js (Red Hat AppStream) --------------------------------------------
+# Installed with dnf from the RHEL/UBI AppStream repos only (no NodeSource or nodejs.org). `npx` ships with npm.
+# Needs root; the base image's user is 1001, which we switch back to afterwards.
+ARG NODE_STREAM=22
+USER 0
+RUN dnf module enable -y nodejs:${NODE_STREAM} \
+    && dnf install -y --setopt=install_weak_deps=0 nodejs npm \
+    && dnf clean all && rm -rf /var/cache/dnf \
+    && node --version && npm --version && npx --version
+
+# promptfoo, installed globally (so the `promptfoo` command is on the PATH) at the version run-promptfoo.ipynb expects.
+# This is the one npm-registry download, at build time; nothing is fetched when the notebook runs.
+ARG PROMPTFOO_VERSION=0.123.1
+RUN npm install -g --no-audit --no-fund "promptfoo@${PROMPTFOO_VERSION}" \
+    && npm cache clean --force \
+    && promptfoo --version
+USER 1001
+
+# Keep promptfoo from phoning home (telemetry, update checks) so it works with no internet.
+ENV PROMPTFOO_DISABLE_TELEMETRY=1 \
+    PROMPTFOO_DISABLE_UPDATE=1 \
+    PROMPTFOO_DISABLE_SHARING=1
+
+# ---- Python packages -------------------------------------------------------
+# The base image ships /opt/app-root/pip.conf (via PIP_CONFIG_FILE), which points pip at the Red Hat AI PyPI index
+#   https://console.redhat.com/api/pypi/public-rhai/rhoai/3.4/cpu-ubi9/simple/
+# We don't override it, so every `pip install` here uses that index (no --index-url, no public PyPI).
+# requirements.txt is the same file `make install` uses, so the image and the repo can't drift apart.
+COPY cli/requirements.txt /tmp/eval-requirements.txt
+RUN pip install --no-cache-dir \
+        "huggingface_hub[cli]" \
+        -r /tmp/eval-requirements.txt \
+    && rm /tmp/eval-requirements.txt \
+    && pip check
+
+# ---- Datasets and NLTK data ------------------------------------------------
+# These go OUTSIDE $HOME (/opt/app-root/src): OpenShift AI mounts the user's persistent volume there, which would
+# hide anything baked into it. Group-writable (gid 0) because the workbench runs as an arbitrary uid in group 0.
+ENV HF_HOME=/opt/app-root/share/huggingface \
+    HF_DATASETS_CACHE=/opt/app-root/share/huggingface/datasets \
+    NLTK_DATA=/opt/app-root/share/nltk_data
+
+COPY cli/lm_eval_tasks /tmp/lm_eval_tasks
+COPY image/prefetch_datasets.py /tmp/prefetch_datasets.py
+# Optional: HF_TOKEN=... (as a build secret/arg) raises Hugging Face rate limits; none is required.
+RUN mkdir -p "$HF_HOME" "$NLTK_DATA" \
+    && python /tmp/prefetch_datasets.py /tmp/lm_eval_tasks \
+    # Prove the cache is complete: the same load must now succeed with no network at all.
+    && HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 python /tmp/prefetch_datasets.py /tmp/lm_eval_tasks \
+    && rm -rf /tmp/lm_eval_tasks /tmp/prefetch_datasets.py \
+    && chmod -R g+rwX "$HF_HOME" "$NLTK_DATA"
+
+# From here on, datasets come only from the cache above (set after the prefetch, which needs the network).
+# `hf download` and other Hub calls are not affected. Unset it in a workbench to fetch a new dataset.
+ENV HF_DATASETS_OFFLINE=1
+
+# ---- Launch ----------------------------------------------------------------
+# Intentionally no ENTRYPOINT/CMD/WORKDIR/USER overrides: the base image already starts JupyterLab via
+# /opt/app-root/bin/start-notebook.sh, and OpenShift AI injects NOTEBOOK_ARGS (port, base_url) at runtime.

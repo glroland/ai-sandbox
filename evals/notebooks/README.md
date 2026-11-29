@@ -20,12 +20,12 @@ Everything runs on your own machine. No OpenShift login and no EvalHub are neede
 ## 1. Prerequisites
 
 - Python with Jupyter (JupyterLab, VS Code, or any notebook client)
-- [`uv`](https://docs.astral.sh/uv/) — for the lm-evaluation-harness notebooks (`ifeval`, `math`, `mmlu`, `truthfulqa`, `reasoning`, `multilingual`)
-- [Node.js](https://nodejs.org/) — for the promptfoo notebook only
+- `lm-eval[api,ifeval,math]==0.4.12` and `matplotlib` installed in the notebook's Python environment (`pip install -r ../cli/requirements.txt`) — the lm-evaluation-harness notebooks (`ifeval`, `math`, `mmlu`, `truthfulqa`, `reasoning`, `multilingual`) run `python -m lm_eval` with the kernel's Python
+- [Node.js](https://nodejs.org/) and `npm install -g promptfoo@0.123.1` — for the promptfoo notebook only (it runs the `promptfoo` command)
 - An OpenAI-compatible model endpoint (for example a model served with vLLM on OpenShift AI). `run-toolcalling` also needs **tool calling enabled** on the server (for vLLM: `--enable-auto-tool-choice` and a `--tool-call-parser` for the model); the notebook checks and tells you if it is not
-- Access to Hugging Face for the benchmark datasets (the lm-evaluation-harness notebooks download them on first use)
+- The benchmark datasets from Hugging Face: downloaded on first use, or already cached in the workbench image (see below)
 
-The evaluation tools themselves are downloaded automatically the first time a notebook runs.
+Nothing is downloaded when a notebook runs, apart from the benchmark datasets if they are not already cached. The OpenShift AI workbench image built from `../Containerfile` has all the packages, `promptfoo` and every dataset preinstalled, so it also works with no internet access (only the model endpoint must be reachable).
 
 ## 2. Point the notebooks at your model
 
@@ -107,7 +107,7 @@ Runs write results to `.eval-notebook-*` files in this folder (git-ignored). For
 
 ## Troubleshooting
 
-- **`uvx` / `npx` not found** — install `uv` or Node.js (see prerequisites).
+- **`No module named lm_eval` / `promptfoo` not found** — install the packages listed in the prerequisites into the kernel's Python environment (they are preinstalled in the workbench image).
 - **Connection or 401/403 errors** — check `OPENAI_BASE_URL` and `OPENAI_API_KEY` in `.env`; the URL must be reachable from your machine.
 - **Behind a proxy / downloads time out** — set `PROXY_URL` (and `NO_PROXY` for hosts that must be reached directly) in `.env`. `certificate verify failed` errors usually mean the proxy re-signs HTTPS; set `CA_BUNDLE`.
 - **Model not found** — `OPENAI_MODEL` must match the name the endpoint serves.

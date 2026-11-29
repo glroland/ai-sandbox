@@ -1,0 +1,8 @@
+# Keep the image build context small
+.git
+reports
+**/.venv
+**/__pycache__
+**/.ipynb_checkpoints
+.eval-*
+.env
