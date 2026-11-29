@@ -16,7 +16,7 @@ metadata:
   annotations:
     opendatahub.io/notebook-image-name: Model Factory Workbench
     opendatahub.io/notebook-image-desc: JupyterLab with lm-evaluation-harness, promptfoo and the eval datasets preinstalled.
-    opendatahub.io/notebook-image-url: registry.home.glroland.com/ai/model-factory-workbench:20261128
+    opendatahub.io/notebook-image-url: registry.home.glroland.com/ai/model-factory-workbench:20261129
     opendatahub.io/recommended-accelerators: '[]'
 spec:
   lookupPolicy:
@@ -26,10 +26,10 @@ spec:
       annotations:
         opendatahub.io/notebook-python-dependencies: '[{"name":"lm-evaluation-harness","version":""}]'
         opendatahub.io/notebook-software: '[{"name":"Python","version":"3.12"},{"name":"Node.js","version":"22"},{"name":"promptfoo","version":"0.123.1"}]'
-        openshift.io/imported-from: registry.home.glroland.com/ai/model-factory-workbench:20261128
+        openshift.io/imported-from: registry.home.glroland.com/ai/model-factory-workbench:20261129
       from:
         kind: DockerImage
-        name: registry.home.glroland.com/ai/model-factory-workbench:20261128
+        name: registry.home.glroland.com/ai/model-factory-workbench:20261129
       importPolicy:
         importMode: Legacy
       referencePolicy:
