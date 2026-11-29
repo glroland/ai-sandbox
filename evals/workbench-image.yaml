@@ -3,13 +3,12 @@
 #
 #   oc apply -f workbench-image.yaml
 #
-# Namespace: luminary. To publish a new build, add another tag under spec.tags (or change the existing one).
+# Applies to your current project (no namespace is set). To publish a new build, add another tag under spec.tags (or change the existing one).
 ---
 apiVersion: image.openshift.io/v1
 kind: ImageStream
 metadata:
   name: model-factory-workbench
-  namespace: luminary
   labels:
     app.kubernetes.io/created-by: byon
     opendatahub.io/dashboard: "true"
