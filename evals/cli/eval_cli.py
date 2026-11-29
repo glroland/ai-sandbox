@@ -22,7 +22,9 @@ from urllib.parse import quote, urlparse
 
 HERE = Path(__file__).resolve().parent
 TASKS_DIR = HERE / "lm_eval_tasks"          # custom lm-eval task definitions (truthfulqa, mgsm_chat, global_mmlu_lite)
-WORK_DIR = HERE / ".eval-cli"               # raw lm-eval output + request cache, per model (git-ignored)
+# Raw lm-eval output + request cache, per model (git-ignored). Next to this script, unless that folder isn't writable
+# (the workbench image keeps it read-only for the random user), then in the home folder. EVAL_WORK_DIR overrides both.
+WORK_DIR = Path(os.environ.get("EVAL_WORK_DIR") or (HERE if os.access(HERE, os.W_OK) else Path.home()) / ".eval-cli").expanduser()
 DEFAULT_RESULTS_DIR = HERE.parent / "reports"      # <results-dir>/<model name>/<benchmark>.html
 
 LM_EVAL_VERSION = "0.4.12"                  # pinned in requirements.txt too, so results are repeatable
