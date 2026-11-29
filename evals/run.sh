@@ -13,11 +13,11 @@
 # Env vars:
 #   CONCURRENT  parallel requests to the model       (default: 8)
 #   PYTHON      interpreter to use                   (default: python3 from the PATH)
-# Settings (model URL, name, key) come from .env - see dot_env.template. Fails up front, running nothing, if
+# Settings (model URL, name, key) come from .env in the current directory, else ~/.env - see dot_env.template. Fails up front, running nothing, if
 # OPENAI_BASE_URL or OPENAI_MODEL is unset or still the template placeholder.
-# In the workbench image:  cp /opt/app-root/share/evals/dot_env.template .env   (in your working folder), then edit it.
 set -euo pipefail
 
+START_DIR="$PWD"   # where the user ran this from; .env is looked up here, not next to the script
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 PYTHON="${PYTHON:-python3}"
@@ -45,6 +45,14 @@ if [[ -n "${NLTK_DATA:-}" && -d "$NLTK_DATA" && ! -O "$NLTK_DATA" ]]; then
   export NLTK_DATA="$private_nltk"
 fi
 
+# Settings file: ./.env in the folder you ran this from, else ~/.env. An explicit --env-file on the command line wins.
+env_args=()
+if [[ " $* " != *" --env-file"* ]]; then
+  for candidate in "$START_DIR/.env" "$HOME/.env"; do
+    if [[ -f "$candidate" ]]; then env_args=(--env-file "$candidate"); break; fi
+  done
+fi
+
 # First argument is the command/benchmark(s); default is "all". Options (--...) pass straight through.
 if [[ $# -eq 0 || "$1" == -* ]]; then
   set -- all "$@"
@@ -53,13 +61,13 @@ fi
 case "$1" in
   scorecard)
     shift
-    exec "$PYTHON" cli/eval_cli.py scorecard "$@"
+    exec "$PYTHON" cli/eval_cli.py scorecard ${env_args[@]+"${env_args[@]}"} "$@"
     ;;
   *)
     # Benchmark names run in one call, so the settings check (OPENAI_BASE_URL / OPENAI_MODEL set in .env, the
     # environment or flags, and not the template placeholders) happens once, before anything starts.
     benchmarks=()
     while [[ $# -gt 0 && "$1" != -* ]]; do benchmarks+=("$1"); shift; done
-    exec "$PYTHON" cli/eval_cli.py run "${benchmarks[@]}" --concurrent "$CONCURRENT" "$@"
+    exec "$PYTHON" cli/eval_cli.py run "${benchmarks[@]}" --concurrent "$CONCURRENT" ${env_args[@]+"${env_args[@]}"} "$@"
     ;;
 esac
