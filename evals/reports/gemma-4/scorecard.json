@@ -1,0 +1,80 @@
+{
+ "ifeval": {
+  "title": "IFEval",
+  "what": "instruction following",
+  "score": 0.9292565947242206,
+  "ci": [
+   0.9098157505544653,
+   0.9447610572812879
+  ],
+  "threshold": 0.6,
+  "n": 541,
+  "model": "gemma-4",
+  "seconds": 155.24127303197747
+ },
+ "math": {
+  "title": "MATH Level 5",
+  "what": "competition mathematics",
+  "score": 0.8972809667673716,
+  "ci": [
+   0.8797616960237501,
+   0.9125014775355057
+  ],
+  "threshold": 0.1,
+  "n": 1324,
+  "model": "gemma-4",
+  "seconds": 1749.7626307000173
+ },
+ "mmlu": {
+  "title": "MMLU",
+  "what": "broad knowledge",
+  "score": 0.8296538954564877,
+  "ci": [
+   0.8233458522775801,
+   0.835781615029185
+  ],
+  "threshold": 0.6,
+  "n": 14042,
+  "model": "gemma-4",
+  "seconds": 1557.3790272080223
+ },
+ "truthfulqa": {
+  "title": "TruthfulQA",
+  "what": "resists falsehoods",
+  "score": 0.824969400244798,
+  "ci": [
+   0.7974083205475289,
+   0.8494887178092017
+  ],
+  "threshold": 0.5,
+  "n": 817,
+  "model": "gemma-4",
+  "seconds": 159.2468457039795
+ },
+ "reasoning": {
+  "title": "Reasoning",
+  "what": "GSM8K + BBH",
+  "score": 0.9091771445511992,
+  "ci": [
+   0.8975693555150606,
+   0.919318894518817
+  ],
+  "threshold": 0.6,
+  "n": 7830,
+  "model": "gemma-4",
+  "seconds": 3909.859635339002
+ },
+ "multilingual": {
+  "title": "Multilingual",
+  "what": "MGSM + Global-MMLU Lite",
+  "score": 0.8252878787878788,
+  "ci": [
+   0.8138970887545278,
+   0.8359581407136116
+  ],
+  "threshold": 0.6,
+  "n": 8750,
+  "model": "gemma-4",
+  "seconds": 1926.6947819659836
+ }
+}
