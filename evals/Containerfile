@@ -78,6 +78,7 @@ ENV HF_DATASETS_OFFLINE=1
 # --results-dir) to a folder under /opt/app-root/src to keep them.
 RUN mkdir -p /opt/app-root/share/evals/cli /opt/app-root/share/evals/reports
 COPY --chown=1001:0 run.sh /opt/app-root/share/evals/run.sh
+COPY --chown=1001:0 dot_env.template /opt/app-root/share/evals/dot_env.template
 COPY --chown=1001:0 cli/eval_cli.py /opt/app-root/share/evals/cli/eval_cli.py
 COPY --chown=1001:0 cli/lm_eval_tasks /opt/app-root/share/evals/cli/lm_eval_tasks
 RUN chmod 755 /opt/app-root/share/evals/run.sh \

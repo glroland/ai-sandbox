@@ -128,6 +128,10 @@ def apply_proxy():
         print("Using CA bundle", ca)
 
 
+# Values copied from dot_env.template that mean the user hasn't filled it in yet.
+ENV_PLACEHOLDERS = {"https://your-model-endpoint.example.com/v1", "your-model-name"}
+
+
 def setup(args, need_model=True):
     """Load .env, apply flag overrides and the proxy; return (base_url, model, api_key)."""
     env_file = load_env(getattr(args, "env_file", None))
@@ -137,9 +141,15 @@ def setup(args, need_model=True):
             os.environ[var] = getattr(args, flag)
     apply_proxy()
     if need_model:
-        missing = [k for k in ("OPENAI_BASE_URL", "OPENAI_MODEL") if not os.environ.get(k)]
+        # Unset, empty, or still the dot_env.template placeholder all count as "not set".
+        missing = [k for k in ("OPENAI_BASE_URL", "OPENAI_MODEL")
+                   if not os.environ.get(k) or os.environ[k] in ENV_PLACEHOLDERS]
         if missing:
-            raise SystemExit(f"Please set {', '.join(missing)} in .env or pass --base-url / --model (see dot_env.template)")
+            template = HERE.parent / "dot_env.template"
+            hint = f"cp {template} .env" if template.is_file() else "copy dot_env.template to .env"
+            raise SystemExit(f"{', '.join(missing)} not set (or still the template placeholder).\n"
+                             f"Set it in .env ({hint}, then edit it), as an environment variable, or pass --base-url / --model.\n"
+                             f"Nothing was run.")
     return (os.environ.get("OPENAI_BASE_URL", "").rstrip("/"), os.environ.get("OPENAI_MODEL", ""),
             os.environ.get("OPENAI_API_KEY", ""))
 

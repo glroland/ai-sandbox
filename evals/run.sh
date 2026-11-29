@@ -13,7 +13,9 @@
 # Env vars:
 #   CONCURRENT  parallel requests to the model       (default: 8)
 #   PYTHON      interpreter to use                   (default: python3 from the PATH)
-# Settings (model URL, name, key) come from .env - see dot_env.template.
+# Settings (model URL, name, key) come from .env - see dot_env.template. Fails up front, running nothing, if
+# OPENAI_BASE_URL or OPENAI_MODEL is unset or still the template placeholder.
+# In the workbench image:  cp /opt/app-root/share/evals/dot_env.template .env   (in your working folder), then edit it.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -54,13 +56,10 @@ case "$1" in
     exec "$PYTHON" cli/eval_cli.py scorecard "$@"
     ;;
   *)
-    # Collect benchmark names until the first option, then run them in sequence.
+    # Benchmark names run in one call, so the settings check (OPENAI_BASE_URL / OPENAI_MODEL set in .env, the
+    # environment or flags, and not the template placeholders) happens once, before anything starts.
     benchmarks=()
     while [[ $# -gt 0 && "$1" != -* ]]; do benchmarks+=("$1"); shift; done
-    rc=0
-    for b in "${benchmarks[@]}"; do
-      "$PYTHON" cli/eval_cli.py run "$b" --concurrent "$CONCURRENT" "$@" || rc=$?
-    done
-    exit "$rc"
+    exec "$PYTHON" cli/eval_cli.py run "${benchmarks[@]}" --concurrent "$CONCURRENT" "$@"
     ;;
 esac
