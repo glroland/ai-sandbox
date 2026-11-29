@@ -5,10 +5,16 @@
 # Selector: every workbench pod in the project. Pods carry no label identifying their image, so "only workbenches built
 # from model-factory-workbench" can't be expressed; opendatahub.io/workbenches=true is the narrowest common label.
 #
-# Egress is allowed only to pods in any namespace (namespaceSelector: {}), which covers the pod network and, because
-# Services are translated to pod IPs before policy is evaluated, in-cluster Services and DNS. Everything else is dropped:
-# the internet, node/host IPs, and any external IP range. Ingress is not restricted (policyTypes lists Egress only).
-# NetworkPolicies are additive: another policy that selects these pods and allows wider egress would reopen access.
+# Egress is allowed only to:
+#   - pods in any namespace (namespaceSelector: {}), which covers the pod network and, because Services are translated
+#     to pod IPs before policy is evaluated, in-cluster Services and DNS;
+#   - the LAN 192.168.1.0/24, on all ports. This is what the nodes sit on, so it covers the Kubernetes API server (which
+#     the workbench's kube-rbac-proxy sidecar must reach to authenticate every request), the host-network ingress router
+#     that serves the *.apps.ocp.home.glroland.com routes (including the model endpoint
+#     https://maas.apps.ocp.home.glroland.com/...), and LoadBalancer IPs. It also covers every other device on that LAN.
+# Everything else is dropped: the internet and any other external range. Ingress is not restricted (policyTypes lists
+# Egress only). NetworkPolicies are additive: another policy that selects these pods and allows wider egress would
+# reopen access.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -22,3 +28,6 @@ spec:
   egress:
     - to:
         - namespaceSelector: {}
+    - to:
+        - ipBlock:
+            cidr: 192.168.1.0/24
