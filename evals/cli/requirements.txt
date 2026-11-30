@@ -6,3 +6,6 @@ lm-eval[api,ifeval,math]==0.4.12
 
 # Charts for the HTML reports
 matplotlib>=3.8
+
+# AWS SDK (S3 and other AWS APIs from notebooks and scripts)
+boto3

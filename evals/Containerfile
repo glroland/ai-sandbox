@@ -5,7 +5,7 @@
 # Adds on top of the RHOAI minimal Jupyter workbench:
 #   - Node.js + npm (Red Hat AppStream module) and promptfoo, for the promptfoo notebook
 #   - huggingface_hub[cli]
-#   - every Python dependency of cli/ and notebooks/ (lm-evaluation-harness + extras, matplotlib), pre-installed
+#   - every Python dependency of cli/ and notebooks/ (lm-evaluation-harness + extras, matplotlib, boto3), pre-installed
 #   - every Hugging Face benchmark dataset the evals use, pre-downloaded, plus NLTK data for IFEval
 # The model under test is a remote OpenAI-compatible endpoint, so no model weights are downloaded.
 #
