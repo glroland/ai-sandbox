@@ -1,0 +1,169 @@
+# gpt-oss-120b on a single node with 2x L4 (24GB), served as an llm-d LLMInferenceService.
+# Converted from inference-service.yaml (same TP=2 + 16GB CPU weight offload layout).
+#
+# What llm-d adds on top of the plain InferenceService:
+#   * Inference scheduler (EPP) with *precise* prefix-cache routing: every vLLM pod
+#     publishes KV-block events over ZMQ, so the scheduler knows exactly which pod holds
+#     which prefix and routes to it (plus queue / KV-utilization / active-request scoring).
+#   * Tiered KV cache (vLLM OffloadingConnector, managed by KServe):
+#       GPU HBM -> host RAM (/dev/shm, per pod) -> shared PVC (all replicas).
+#     Evicted KV blocks are written to the shared PVC keyed by prefix-block hash, so a
+#     replica that has never seen a prefix loads it from the PVC instead of recomputing
+#     prefill. That needs an RWX StorageClass and the same PYTHONHASHSEED on every pod.
+#
+# With replicas: 1 the scheduler has only one endpoint to choose from, so routing helps
+# only once you scale out. The CPU tier and the PVC tier help right away: long shared
+# system prompts and multi-turn chats skip prefill.
+#
+# Keep block size (64) and hash seed (42) identical in the vLLM args and the scheduler
+# config. If they differ, the scheduler index and the shared PVC never get a hit.
+#
+# Traffic must enter through the Gateway (openshift-ai-inference) so it passes the EPP.
+# Do not add the passthrough Route to *-kserve-workload-svc used in the other examples.
+# That Route skips the scheduler.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gpt-oss-120b-kv-cache
+  namespace: models
+spec:
+  accessModes:
+    - ReadWriteMany            # required for sharing across replicas (CephFS, NFS, etc.)
+  # storageClassName: ocs-storagecluster-cephfs
+  resources:
+    requests:
+      storage: 200Gi
+---
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  annotations:
+    opendatahub.io/genai-use-case: 'chat, tools'
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: gpt-oss-120b
+    security.opendatahub.io/enable-auth: 'false'
+  name: gpt-oss-120b
+  namespace: models
+  labels:
+    opendatahub.io/dashboard: 'true'
+    opendatahub.io/genai-asset: 'true'
+spec:
+  model:
+    name: gpt-oss-120b
+    uri: 'oci://registry.redhat.io/rhai/modelcar-gpt-oss-120b-essential:3.0'
+  replicas: 1
+  parallelism:
+    tensor: 2                  # both L4s in one pod (replaces --tensor-parallel-size=2)
+
+  # Tiered KV cache. KServe turns this into --kv-transfer-config (OffloadingConnector)
+  # and grows /dev/shm to cpu + 20%. That shm counts against the container memory limit.
+  kvCacheOffloading:
+    cpu: 16Gi                  # host-RAM KV tier per pod (~450k tokens at fp8 for gpt-oss-120b)
+    evictionPolicy: lru
+    secondary:
+      - fileSystem:
+          pvc:
+            ref:
+              name: gpt-oss-120b-kv-cache
+              path: gpt-oss-120b/   # keep KV namespaced per model in the shared volume
+
+  router:
+    route: {}                  # managed HTTPRoute -> InferencePool
+    gateway:
+      refs:
+        - name: openshift-ai-inference
+          namespace: openshift-ingress
+    scheduler:
+      config:
+        inline:
+          apiVersion: llm-d.ai/v1
+          kind: EndpointPickerConfig
+          plugins:
+            - type: single-profile-handler
+            - type: token-producer
+            - type: precise-prefix-cache-producer
+              parameters:
+                tokenProcessorConfig:
+                  blockSize: 64            # must match vLLM --block-size
+                kvEventsConfig:
+                  topicFilter: "kv@"
+                  discoverPods: true
+                  podDiscoveryConfig:
+                    socketPort: 5557
+                indexerConfig:
+                  kvBlockIndexConfig:
+                    enableMetrics: true
+            - type: prefix-cache-scorer
+              parameters:
+                prefixMatchInfoProducerName: precise-prefix-cache-producer
+            - type: kv-cache-utilization-scorer
+            - type: queue-scorer
+            - type: active-request-scorer
+              parameters:
+                idleThreshold: 0
+                maxBusyScore: 0
+            - type: max-score-picker
+          schedulingProfiles:
+            - name: default
+              plugins:
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: active-request-scorer
+                  weight: 3
+                - pluginRef: max-score-picker
+
+  template:
+    containers:
+      - name: main
+        env:
+          # Original tuning plus llm-d plumbing:
+          #   --cpu-offload-gb=16 / --enforce-eager / --disable-custom-all-reduce: needed to
+          #     fit ~65GB of weights on 2x24GB L4s (no NVLink). These cost speed, but the
+          #     model does not fit without them.
+          #   --prefix-caching-hash-algo / --block-size / --kv-events-config: precise routing.
+          #   tool-call + reasoning parsers: OpenAI-style tools and reasoning output.
+          - name: VLLM_ADDITIONAL_ARGS
+            value: >-
+              --cpu-offload-gb=16
+              --kv-cache-dtype=fp8
+              --gpu-memory-utilization=0.95
+              --max-model-len=auto
+              --max-num-seqs=4
+              --enforce-eager
+              --disable-custom-all-reduce
+              --enable-auto-tool-choice
+              --tool-call-parser=openai
+              --reasoning-parser=openai_gptoss
+              --prefix-caching-hash-algo=sha256_cbor
+              --block-size=64
+              --kv-events-config='{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://{{ ChildName .ObjectMeta.Name `-epp-service` }}:5557","topic":"kv@${POD_IP}@gpt-oss-120b"}'
+          - name: POD_IP
+            valueFrom:
+              fieldRef:
+                apiVersion: v1
+                fieldPath: status.podIP
+          # Must match on every replica: block hashes key the scheduler index and the shared PVC.
+          - name: PYTHONHASHSEED
+            value: '42'
+        # The first modelcar pull (~65GB) plus weight offload load is slow, so allow up to 60m.
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          periodSeconds: 10
+          failureThreshold: 360
+        resources:
+          requests:
+            cpu: '8'
+            memory: 80Gi
+            nvidia.com/gpu: '2'
+          limits:
+            cpu: '16'
+            # was 110Gi. +16Gi CPU KV tier x 1.2 shm headroom ~= 130Gi
+            memory: 130Gi
+            nvidia.com/gpu: '2'

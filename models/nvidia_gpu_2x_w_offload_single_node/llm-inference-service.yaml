@@ -1,0 +1,76 @@
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  annotations:
+    opendatahub.io/genai-use-case: 'chat, tools'
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: gpt-oss-120b
+    security.opendatahub.io/enable-auth: 'false'
+  name: gpt-oss-120b
+  namespace: models
+  labels:
+    opendatahub.io/dashboard: 'true'
+    opendatahub.io/genai-asset: 'true'
+spec:
+  model:
+    name: gpt-oss-120b
+    uri: 'oci://registry.redhat.io/rhai/modelcar-gpt-oss-120b-essential:3.0'
+  replicas: 1
+  parallelism:
+    tensor: 2                  # both L4s in one pod (replaces --tensor-parallel-size=2)
+  template:
+    containers:
+      - name: main
+        env:
+          # --cpu-offload-gb=16 / --enforce-eager / --disable-custom-all-reduce: needed to
+          # fit ~65GB of weights on 2x24GB L4s (no NVLink).
+          - name: VLLM_ADDITIONAL_ARGS
+            value: >-
+              --cpu-offload-gb=16
+              --kv-cache-dtype=fp8
+              --gpu-memory-utilization=0.95
+              --max-model-len=auto
+              --max-num-seqs=4
+              --enforce-eager
+              --disable-custom-all-reduce
+              --enable-auto-tool-choice
+              --tool-call-parser=openai
+              --reasoning-parser=openai_gptoss
+        # The first modelcar pull (~65GB) plus weight offload load is slow, so allow up to 60m.
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          periodSeconds: 10
+          failureThreshold: 360
+        resources:
+          requests:
+            cpu: '8'
+            memory: 64Gi
+            nvidia.com/gpu: '2'
+          limits:
+            cpu: '16'
+            memory: 110Gi
+            nvidia.com/gpu: '2'
+---
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: gpt-oss-120b
+  namespace: models
+  labels:
+    inferenceservice-name: gpt-oss-120b
+  annotations:
+    haproxy.router.openshift.io/timeout: 30000s
+spec:
+  to:
+    kind: Service
+    name: gpt-oss-120b-kserve-workload-svc
+    weight: 100
+  port:
+    targetPort: https
+  tls:
+    termination: passthrough
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

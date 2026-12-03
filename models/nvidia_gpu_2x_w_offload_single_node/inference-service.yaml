@@ -1,0 +1,33 @@
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: gpt-oss-120b
+  annotations:
+    opendatahub.io/kserve-runtime: vllm
+    serving.kserve.io/deploymentMode: Standard
+spec:
+  predictor:
+    model:
+      runtime: vllm-nvidia-gpu
+      modelFormat:
+        name: vLLM
+      storageUri: oci://registry.redhat.io/rhai/modelcar-gpt-oss-120b-essential:3.0
+      args:
+        - --cpu-offload-gb=16
+        - --tensor-parallel-size=2
+        - --kv-cache-dtype=fp8
+        - --gpu-memory-utilization=0.95
+        - --max-model-len=auto
+        - --max-num-seqs=4
+        - --enforce-eager
+        - --disable-custom-all-reduce
+      resources:
+        requests:
+          cpu: "8"
+          memory: 64Gi
+          nvidia.com/gpu: "2"
+        limits:
+          cpu: "16"
+          memory: 110Gi
+          nvidia.com/gpu: "2"
+
