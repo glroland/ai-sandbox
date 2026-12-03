@@ -18,7 +18,6 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: gpt-oss-120b-kv-cache
-  namespace: models
 spec:
   accessModes:
     - ReadWriteMany            # required for sharing across replicas (CephFS, NFS, etc.)
@@ -36,7 +35,6 @@ metadata:
     openshift.io/display-name: gpt-oss-120b
     security.opendatahub.io/enable-auth: 'false'
   name: gpt-oss-120b
-  namespace: models
   labels:
     opendatahub.io/dashboard: 'true'
     opendatahub.io/genai-asset: 'true'
@@ -106,7 +104,6 @@ kind: Route
 apiVersion: route.openshift.io/v1
 metadata:
   name: gpt-oss-120b
-  namespace: models
   labels:
     inferenceservice-name: gpt-oss-120b
   annotations:
