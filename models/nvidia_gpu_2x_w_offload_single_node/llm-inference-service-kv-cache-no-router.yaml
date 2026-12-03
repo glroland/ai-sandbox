@@ -1,0 +1,124 @@
+# gpt-oss-120b on a single node with 2x L4 (24GB), served as an llm-d LLMInferenceService.
+# Converted from inference-service.yaml (same TP=2 + 16GB CPU weight offload layout).
+#
+# No Gateway or inference scheduler: spec.router is omitted, so KServe exposes the pod
+# through a plain Service (gpt-oss-120b-kserve-workload-svc), and the passthrough Route
+# at the end of this file publishes it.
+#
+# Tiered KV cache (vLLM OffloadingConnector, managed by KServe):
+#     GPU HBM -> host RAM (/dev/shm, per pod) -> shared PVC (all replicas).
+# Evicted KV blocks are written to the shared PVC keyed by prefix-block hash, so a
+# replica that has never seen a prefix loads it from the PVC instead of recomputing
+# prefill. That needs an RWX StorageClass and the same PYTHONHASHSEED on every pod.
+#
+# Without the scheduler, requests are spread by the Service with no prefix awareness.
+# With replicas: 1 that changes nothing. With more replicas, the shared PVC tier still
+# lets a pod reuse prefixes another pod computed.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gpt-oss-120b-kv-cache
+  namespace: models
+spec:
+  accessModes:
+    - ReadWriteMany            # required for sharing across replicas (CephFS, NFS, etc.)
+  # storageClassName: ocs-storagecluster-cephfs
+  resources:
+    requests:
+      storage: 200Gi
+---
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  annotations:
+    opendatahub.io/genai-use-case: 'chat, tools'
+    opendatahub.io/model-type: generative
+    openshift.io/display-name: gpt-oss-120b
+    security.opendatahub.io/enable-auth: 'false'
+  name: gpt-oss-120b
+  namespace: models
+  labels:
+    opendatahub.io/dashboard: 'true'
+    opendatahub.io/genai-asset: 'true'
+spec:
+  model:
+    name: gpt-oss-120b
+    uri: 'oci://registry.redhat.io/rhai/modelcar-gpt-oss-120b-essential:3.0'
+  replicas: 1
+  parallelism:
+    tensor: 2                  # both L4s in one pod (replaces --tensor-parallel-size=2)
+
+  # Tiered KV cache. KServe turns this into --kv-transfer-config (OffloadingConnector)
+  # and grows /dev/shm to cpu + 20%. That shm counts against the container memory limit.
+  kvCacheOffloading:
+    cpu: 16Gi                  # host-RAM KV tier per pod (~450k tokens at fp8 for gpt-oss-120b)
+    evictionPolicy: lru
+    secondary:
+      - fileSystem:
+          pvc:
+            ref:
+              name: gpt-oss-120b-kv-cache
+              path: gpt-oss-120b/   # keep KV namespaced per model in the shared volume
+
+  template:
+    containers:
+      - name: main
+        env:
+          # --cpu-offload-gb=16 / --enforce-eager / --disable-custom-all-reduce: needed to
+          #   fit ~65GB of weights on 2x24GB L4s (no NVLink). These cost speed, but the
+          #   model does not fit without them.
+          # tool-call + reasoning parsers: OpenAI-style tools and reasoning output.
+          - name: VLLM_ADDITIONAL_ARGS
+            value: >-
+              --cpu-offload-gb=16
+              --kv-cache-dtype=fp8
+              --gpu-memory-utilization=0.95
+              --max-model-len=auto
+              --max-num-seqs=4
+              --enforce-eager
+              --disable-custom-all-reduce
+              --enable-auto-tool-choice
+              --tool-call-parser=openai
+              --reasoning-parser=openai_gptoss
+          # Must match on every replica: block hashes key the shared PVC.
+          - name: PYTHONHASHSEED
+            value: '42'
+        # The first modelcar pull (~65GB) plus weight offload load is slow, so allow up to 60m.
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          periodSeconds: 10
+          failureThreshold: 360
+        resources:
+          requests:
+            cpu: '8'
+            memory: 80Gi
+            nvidia.com/gpu: '2'
+          limits:
+            cpu: '16'
+            # was 110Gi. +16Gi CPU KV tier x 1.2 shm headroom ~= 130Gi
+            memory: 130Gi
+            nvidia.com/gpu: '2'
+---
+kind: Route
+apiVersion: route.openshift.io/v1
+metadata:
+  name: gpt-oss-120b
+  namespace: models
+  labels:
+    inferenceservice-name: gpt-oss-120b
+  annotations:
+    haproxy.router.openshift.io/timeout: 30000s
+spec:
+  to:
+    kind: Service
+    name: gpt-oss-120b-kserve-workload-svc
+    weight: 100
+  port:
+    targetPort: https
+  tls:
+    termination: passthrough
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None
